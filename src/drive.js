@@ -32,7 +32,7 @@ async function listWith(folderId, { token, signal }) {
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false`,
-      fields: 'nextPageToken, files(id, name, mimeType, thumbnailLink, capabilities/canTrash)',
+      fields: 'nextPageToken, files(id, name, mimeType, thumbnailLink, createdTime, imageMediaMetadata(width, height, rotation, time), capabilities/canTrash)',
       orderBy: 'name',
       pageSize: '1000',
       supportsAllDrives: 'true',
@@ -83,9 +83,10 @@ export async function listImages(folderId, { token, signal } = {}) {
     }
     if (err.status !== 404) throw new Error(`Lỗi Google Drive (${err.status}): ${err.message}`)
   }
-  if (!(await checkFolder(folderId, { signal }))) {
-    return { files: await listWith(folderId, { signal }), needsToken: false }
-  }
+  const anonErr = await checkFolder(folderId, { signal })
+  if (!anonErr) return { files: await listWith(folderId, { signal }), needsToken: false }
+  // Folder riêng tư trả 404; 403 nghĩa là API key bị chặn (sai domain / chưa bật Drive API)
+  if (anonErr.status === 403) throw new Error(`Lỗi API key: ${anonErr.message}`)
   throw new DriveAccessError(token ? 'Tài khoản này không có quyền xem thư mục' : 'Thư mục này bị giới hạn quyền truy cập')
 }
 
@@ -227,4 +228,35 @@ export function driveFileUrl(id) {
 }
 export function driveFolderUrl(id) {
   return `https://drive.google.com/drive/folders/${id}`
+}
+
+// Tỉ lệ khung ảnh (rộng / cao) theo metadata; xoay 90°/270° thì đảo chiều
+export function aspectOf(file) {
+  const m = file.imageMediaMetadata
+  if (!m?.width || !m?.height) return 1
+  return m.rotation % 2 === 1 ? m.height / m.width : m.width / m.height
+}
+
+// Thời điểm chụp: ưu tiên EXIF ("2026:11:28 06:12:00"), không có thì lấy ngày tải lên Drive
+export function photoDate(file) {
+  const t = file.imageMediaMetadata?.time
+  const m = t && t.match(/^(\d{4}):(\d{2}):(\d{2})(?: (\d{2}):(\d{2}))?/)
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0))
+  return file.createdTime ? new Date(file.createdTime) : null
+}
+
+const pad = (n) => String(n).padStart(2, '0')
+export const formatDate = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+export const formatDateTime = (d) => `${formatDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+// Khoảng ngày của album: "28/11/2026", "28 – 29/11/2026" hoặc "30/11 – 02/12/2026"
+export function formatDateRange(files) {
+  const days = files.map(photoDate).filter(Boolean).map((d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()))
+  if (!days.length) return ''
+  const min = new Date(Math.min(...days))
+  const max = new Date(Math.max(...days))
+  if (+min === +max) return formatDate(min)
+  if (min.getFullYear() !== max.getFullYear()) return `${formatDate(min)} – ${formatDate(max)}`
+  if (min.getMonth() === max.getMonth()) return `${pad(min.getDate())} – ${formatDate(max)}`
+  return `${pad(min.getDate())}/${pad(min.getMonth() + 1)} – ${formatDate(max)}`
 }

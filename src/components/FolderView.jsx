@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
-import { canTrash, downloadZip, driveFolderUrl, extractFolderId, trashFiles } from '../drive.js'
+import { aspectOf, canTrash, downloadZip, driveFolderUrl, extractFolderId, formatDateRange, trashFiles } from '../drive.js'
 import { useFolderImages } from '../useFolderImages.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import DriveImage from './DriveImage.jsx'
 import Lightbox from './Lightbox.jsx'
+import Masonry from './Masonry.jsx'
+import PhotoTile from './PhotoTile.jsx'
 import { useToast } from './Toast.jsx'
-import { IconArrowLeft, IconCheck, IconClose, IconDownload, IconExternal, IconLock, IconSelect, IconTrash } from './Icons.jsx'
+import { IconArrowLeft, IconCalendar, IconClose, IconDownload, IconExternal, IconImage, IconLock, IconSelect, IconTrash } from './Icons.jsx'
 
-const SKELETON_HEIGHTS = [220, 300, 180, 260, 340, 200, 280, 240, 320, 190, 270, 230]
+const SKELETON_RATIOS = [0.75, 1.33, 0.8, 1, 0.66, 1.5, 0.75, 1.2, 0.9, 1.33, 0.7, 1]
+const ratioOfSkeleton = (r) => r
+const ratioOfFile = (f) => aspectOf(f)
+
+// Chọn ảnh bìa: ưu tiên ảnh ngang trong 24 ảnh đầu
+function pickCover(files) {
+  return files.slice(0, 24).find((f) => aspectOf(f) > 1.2) || files[0]
+}
 
 export default function FolderView({ folders }) {
   const { index } = useParams()
@@ -146,31 +155,36 @@ export default function FolderView({ folders }) {
 
   const imgToken = needsToken ? token : null
   const folderId = extractFolderId(folder.link)
+  const cover = status === 'ok' && files.length ? pickCover(files) : null
+  const dateRange = status === 'ok' ? formatDateRange(files) : ''
 
   return (
     <>
-      <section className="album-head">
-        {status === 'ok' && files[0] && (
-          <div className="album-glow" aria-hidden="true">
-            <DriveImage file={files[0]} size={200} token={imgToken} />
+      <section className={`album-hero ${cover ? 'has-cover' : ''} ${status === 'loading' ? 'is-loading' : ''}`}>
+        {cover && (
+          <div className="album-hero-bg" aria-hidden="true">
+            <DriveImage file={cover} size={2400} token={imgToken} />
           </div>
         )}
         <Link to="/" className="back"><IconArrowLeft width={16} height={16} /> Tất cả album</Link>
-        <h1>{folder.folder}</h1>
-        <div className="album-sub">
-          {status === 'ok' && <span>{files.length} ảnh</span>}
-          {status === 'loading' && <span>Đang tải ảnh…</span>}
-          {status === 'ok' && canManage && <span className="pill">Quản trị</span>}
-          {status === 'ok' && folderId && (
-            <a className="link-subtle" href={driveFolderUrl(folderId)} target="_blank" rel="noreferrer">
-              Mở trên Drive <IconExternal width={14} height={14} />
-            </a>
-          )}
-          {status === 'ok' && files.length > 0 && !selecting && (
-            <button className="btn btn-ghost btn-sm album-select" onClick={() => setSelecting(true)}>
-              <IconSelect width={16} height={16} /> Chọn ảnh
-            </button>
-          )}
+        <div className="album-hero-inner">
+          <h1>{folder.folder}</h1>
+          <div className="album-sub">
+            {status === 'ok' && <span className="meta"><IconImage width={15} height={15} /> {files.length} ảnh</span>}
+            {dateRange && <span className="meta"><IconCalendar width={15} height={15} /> {dateRange}</span>}
+            {status === 'loading' && <span className="meta">Đang tải ảnh…</span>}
+            {status === 'ok' && canManage && <span className="pill">Quản trị</span>}
+            {status === 'ok' && folderId && (
+              <a className="link-subtle" href={driveFolderUrl(folderId)} target="_blank" rel="noreferrer">
+                Mở trên Drive <IconExternal width={14} height={14} />
+              </a>
+            )}
+            {status === 'ok' && files.length > 0 && !selecting && (
+              <button className="btn btn-sm album-select" onClick={() => setSelecting(true)}>
+                <IconSelect width={16} height={16} /> Chọn ảnh
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -196,32 +210,32 @@ export default function FolderView({ folders }) {
       {status === 'error' && <div className="notice notice-error">{error}</div>}
 
       {status === 'loading' && (
-        <div className="masonry">
-          {SKELETON_HEIGHTS.map((h, i) => <div key={i} className="tile skeleton" style={{ height: h }} />)}
-        </div>
+        <Masonry
+          items={SKELETON_RATIOS}
+          getRatio={ratioOfSkeleton}
+          renderItem={(r, i) => <div key={i} className="tile skeleton" style={{ aspectRatio: r }} />}
+        />
       )}
 
       {status === 'ok' && files.length === 0 && <div className="notice">Album này chưa có ảnh.</div>}
 
       {status === 'ok' && files.length > 0 && (
-        <div className={`masonry ${selecting ? 'is-selecting' : ''}`}>
-          {files.map((img, i) => {
-            const isSel = selected.has(img.id)
-            return (
-              <button
-                key={img.id}
-                className={`tile ${isSel ? 'is-selected' : ''}`}
-                onClick={(e) => onTileClick(e, i)}
-                title={img.name}
-              >
-                <DriveImage file={img} size={640} token={imgToken} loading="lazy" />
-                {selecting && (
-                  <span className="tile-check"><IconCheck width={14} height={14} /></span>
-                )}
-              </button>
-            )
-          })}
-        </div>
+        <Masonry
+          className={selecting ? 'is-selecting' : ''}
+          items={files}
+          getRatio={ratioOfFile}
+          renderItem={(img, i) => (
+            <PhotoTile
+              key={img.id}
+              file={img}
+              index={i}
+              token={imgToken}
+              selecting={selecting}
+              selected={selected.has(img.id)}
+              onClick={(e) => onTileClick(e, i)}
+            />
+          )}
+        />
       )}
 
       {selecting && (

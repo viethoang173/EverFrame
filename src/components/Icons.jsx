@@ -27,3 +27,4 @@ export const IconSun = (p) => (<svg {...base} {...p}><circle cx="12" cy="12" r="
 export const IconMoon = (p) => (<svg {...base} {...p}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>)
 export const IconArrowUp = (p) => (<svg {...base} {...p}><path d="M12 19V5M5 12l7-7 7 7" /></svg>)
 export const IconArrowRight = (p) => (<svg {...base} {...p}><path d="M5 12h14M12 5l7 7-7 7" /></svg>)
+export const IconCalendar = (p) => (<svg {...base} {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>)

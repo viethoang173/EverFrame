@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { fetchImageBlobUrl, imageUrl } from '../drive.js'
 
 // Hiển thị ảnh Drive: thử link thumbnail trước, lỗi thì tải qua API bằng token. Ảnh hiện dần khi tải xong.
-export default function DriveImage({ file, size, token, className = '', ...props }) {
+export default function DriveImage({ file, size, token, className = '', onLoad, ...props }) {
   const [src, setSrc] = useState(() => imageUrl(file, size))
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -38,7 +38,7 @@ export default function DriveImage({ file, size, token, className = '', ...props
       referrerPolicy="no-referrer"
       draggable={false}
       className={`fade-img ${loaded ? 'is-loaded' : ''} ${className}`}
-      onLoad={() => setLoaded(true)}
+      onLoad={(e) => { setLoaded(true); onLoad?.(e) }}
       onError={() => setFailed(true)}
       {...props}
     />

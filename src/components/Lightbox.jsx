@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { canTrash, downloadFile, driveFileUrl, imageUrl } from '../drive.js'
+import { canTrash, downloadFile, driveFileUrl, formatDateTime, imageUrl, photoDate } from '../drive.js'
 import DriveImage from './DriveImage.jsx'
 import {
   IconChevronLeft, IconChevronRight, IconClose, IconDownload, IconExternal, IconTrash,
@@ -20,6 +20,13 @@ export default function Lightbox({ images, index, token, downloadToken, paused, 
   const [view, setView] = useState(INITIAL)
   const [dragging, setDragging] = useState(false)
   const [downloading, setDownloading] = useState(false)
+
+  // Hướng chuyển ảnh để chạy hiệu ứng trượt
+  const prevIndex = useRef(index)
+  const dir = index === prevIndex.current ? 0
+    : (index > prevIndex.current && !(prevIndex.current === 0 && index === total - 1)) || (prevIndex.current === total - 1 && index === 0) ? 1 : -1
+  useEffect(() => { prevIndex.current = index }, [index])
+  const taken = photoDate(img)
 
   const download = async () => {
     if (downloading) return
@@ -194,10 +201,16 @@ export default function Lightbox({ images, index, token, downloadToken, paused, 
   return (
     <div className="lightbox" role="dialog" aria-modal="true">
       <div className="lb-backdrop" onClick={onClose} />
+      <div className="lb-ambient" aria-hidden="true">
+        <img key={img.id} src={imageUrl(img, 64)} alt="" referrerPolicy="no-referrer" />
+      </div>
 
       <div className="lb-top">
         <span className="lb-counter">{index + 1} / {total}</span>
-        <span className="lb-name">{img.name}</span>
+        <span className="lb-name">
+          <b>{img.name}</b>
+          {taken && <span className="lb-date">{formatDateTime(taken)}</span>}
+        </span>
         <div className="lb-actions">
           <button className={`lb-icon ${downloading ? 'is-busy' : ''}`} onClick={download} title="Tải ảnh gốc về máy">
             <IconDownload />
@@ -228,7 +241,9 @@ export default function Lightbox({ images, index, token, downloadToken, paused, 
           className={`lb-transform ${odd ? 'rot-odd' : ''}`}
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale}) rotate(${view.rotate}deg)` }}
         >
-          <DriveImage key={img.id} file={img} size={2400} token={token} className="lb-img" />
+          <div key={img.id} className={`lb-slide ${dir > 0 ? 'from-right' : dir < 0 ? 'from-left' : ''}`}>
+            <DriveImage file={img} size={2400} token={token} className="lb-img" />
+          </div>
         </div>
       </div>
 
